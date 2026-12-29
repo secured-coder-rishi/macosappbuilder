@@ -1,7 +1,7 @@
 name: Check Windows GPU
 
 on:
-  workflow_dispatch:        # Run manually from Actions tab
+  workflow_dispatch:
   push:
     branches: [ main ]
 
@@ -17,29 +17,21 @@ jobs:
         run: |
           systeminfo | Select-String "OS Name", "OS Version", "System Type"
 
-      - name: List GPU via WMIC
-        shell: cmd
-        run: |
-          wmic path win32_VideoController get name,driverVersion,AdapterRAM
-
-      - name: List GPU via PowerShell (CIM)
+      - name: List GPU via PowerShell CIM
         shell: powershell
         run: |
           Get-CimInstance Win32_VideoController |
             Select-Object Name, DriverVersion, VideoProcessor, AdapterRAM |
             Format-List
 
-      - name: List DirectX adapters
+      - name: GPU summary
         shell: powershell
         run: |
-          $dx = Get-CimInstance Win32_VideoController
-          if ($dx) {
-            Write-Host "GPU COUNT: $($dx.Count)"
-            $dx | ForEach-Object {
-              Write-Host "GPU: $($_.Name) | VRAM: $([math]::Round($_.AdapterRAM/1MB,2)) MB"
-            }
-          } else {
-            Write-Host "No GPU detected"
+          $gpus = Get-CimInstance Win32_VideoController
+          Write-Host "GPU COUNT: $($gpus.Count)"
+          foreach ($g in $gpus) {
+            $vram = if ($g.AdapterRAM) { [math]::Round($g.AdapterRAM/1MB,2) } else { "N/A" }
+            Write-Host "GPU: $($g.Name) | Driver: $($g.DriverVersion) | VRAM: $vram MB"
           }
 
       - name: Check NVIDIA GPU (if any)
@@ -48,10 +40,8 @@ jobs:
           if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
             nvidia-smi
             Write-Host "NVIDIA GPU FOUND"
-            exit 0
           } else {
             Write-Host "nvidia-smi not found -> No NVIDIA GPU"
-            exit 0
           }
 
       - name: Run dxdiag (summary)
